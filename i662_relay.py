@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """i662 独立 relay（GA runner 侧）：读 reqs662.json，执行任务，写 i662resp.json。
-   与 i634/i619/i600 完全隔离。支持 no_redirect（记录 3xx Location）、cookie 透传不启用。"""
+   v2：新增 multipart/form-data 支持（task 里给 multipart: {fields:{}, files:[{name,filename,content_b64,ctype}]}），
+   其余与原版一致（no_redirect 记录 3xx Location）。"""
+import base64
 import json
 import ssl
 import time
 import urllib.error
 import urllib.request
+import uuid
 
 UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
       "Chrome/152.0.0.0 Safari/537.36")
@@ -24,6 +27,24 @@ OPENER = urllib.request.build_opener(urllib.request.HTTPSHandler(context=CTX))
 OPENER_NR = urllib.request.build_opener(urllib.request.HTTPSHandler(context=CTX), NoRedir())
 
 
+def build_multipart(mp):
+    bnd = "----i662bnd" + uuid.uuid4().hex
+    out = []
+    for k, v in (mp.get("fields") or {}).items():
+        out.append(("--" + bnd + "\r\n").encode())
+        out.append(('Content-Disposition: form-data; name="%s"\r\n\r\n' % k).encode())
+        out.append((str(v) + "\r\n").encode())
+    for f in (mp.get("files") or []):
+        out.append(("--" + bnd + "\r\n").encode())
+        out.append(('Content-Disposition: form-data; name="%s"; filename="%s"\r\n'
+                    % (f.get("name", "file[]"), f.get("filename", "a.txt"))).encode())
+        out.append(("Content-Type: %s\r\n\r\n" % f.get("ctype", "application/octet-stream")).encode())
+        out.append(base64.b64decode(f.get("content_b64", "")))
+        out.append(b"\r\n")
+    out.append(("--" + bnd + "--\r\n").encode())
+    return b"".join(out), "multipart/form-data; boundary=" + bnd
+
+
 def one(t):
     url = t["url"]
     method = t.get("method", "GET").upper()
@@ -31,7 +52,10 @@ def one(t):
     hdr.update(t.get("headers") or {})
     body = t.get("body")
     data = None
-    if body is not None:
+    if t.get("multipart"):
+        data, ctype = build_multipart(t["multipart"])
+        hdr["Content-Type"] = ctype
+    elif body is not None:
         if isinstance(body, str):
             data = body.encode("utf-8")
         else:
