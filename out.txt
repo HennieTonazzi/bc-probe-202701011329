@@ -1,0 +1,77 @@
+{
+ "ts": 1798781397,
+ "argv_egress_ip_note": "github-actions-runner",
+ "dns": {
+  "api.bitcastle.io": "18.136.84.123",
+  "macs.bitcastle.io": "13.213.242.107",
+  "career.bitcastle.io": "18.138.111.140",
+  "bitcastle.io": "18.138.111.140",
+  "support.bitcastle.io": "216.198.54.6",
+  "fxpartner.bitcastle.io": "18.138.111.140"
+ },
+ "results": {
+  "api_check_email": {
+   "status": 200,
+   "len": 95,
+   "body": "{\"exist\":true,\"userId\":\"2977\",\"response\":{\"code\":41001,\"message\":\"EMAIL_EXIST.EXIST_IN_EMAIL\"}}",
+   "sec": 0.77,
+   "url": "https://api.bitcastle.io/auth/v1.1/user/check-email-exist"
+  },
+  "api_user_me": {
+   "status": 401,
+   "len": 99,
+   "body": "{\"statusCode\":42001,\"msg\":\"TOKEN.INVALID\",\"timestamp\":\"2027-01-01T05:30:00.445Z\",\"path\":\"/user/me\"}",
+   "sec": 0.75,
+   "url": "https://api.bitcastle.io/auth/v1.1/user/me"
+  },
+  "api_root": {
+   "status": 404,
+   "len": 103,
+   "body": "{\n  \"message\":\"no Route matched with those values\",\n  \"request_id\":\"ab8b3d3e9c428921c405f51616594a6b\"\n}",
+   "sec": 0.71,
+   "url": "https://api.bitcastle.io/"
+  },
+  "macs_version": {
+   "status": 200,
+   "len": 180,
+   "body": "{\"major\":5,\"minor\":0,\"patch\":21,\"tag\":null,\"metadata\":\"de46308ed5d09163fe0b0bda3bc0a343e80fbd2b\",\"version\":\"5.0.21\",\"versionFull\":\"5.0.21+de46308ed5d09163fe0b0bda3bc0a343e80fbd2b\"}",
+   "sec": 0.7,
+   "url": "https://macs.bitcastle.io/api/.version"
+  },
+  "macs_public_servers": {
+   "status": 200,
+   "len": 44,
+   "body": "{\"count\":1,\"items\":[{\"id\":12,\"name\":\"MT5\"}]}",
+   "sec": 0.71,
+   "url": "https://macs.bitcastle.io/api/public/tradeservers"
+  },
+  "career_rest": {
+   "status": 200,
+   "len": 208347,
+   "body": "{\"name\":\"Bitcastle Career\",\"description\":\"\",\"url\":\"https:\\/\\/career.bitcastle.io\",\"home\":\"https:\\/\\/career.bitcastle.io\",\"gmt_offset\":\"7\",\"timezone_string\":\"\",\"page_for_posts\":0,\"page_on_front\":5,\"show_on_front\":\"page\",\"namespaces\":[\"oembed\\/1.0\",\"backwpup\\/v1\",\"backwpup\\/v2\",\"wp\\/v2\",\"wp-site-healt",
+   "sec": 1.63,
+   "url": "https://career.bitcastle.io/?rest_route=/"
+  },
+  "main_site": {
+   "status": 200,
+   "len": 345894,
+   "body": "<!doctype html>\n<html data-n-head-ssr lang=\"en\" data-n-head=\"%7B%22lang%22:%7B%22ssr%22:%22en%22%7D%7D\">\n  <head >\n    <!-- <style>\n      .adlpo-async-hide {\n        opacity: 0 !important;\n      }\n    </style> -->\n    <!-- <script>\n      !(function (a, b, c, d, e) {\n        b.className += ' ' + c;\n ",
+   "sec": 3.08,
+   "url": "https://bitcastle.io/"
+  },
+  "support_hc": {
+   "status": 200,
+   "len": 3140,
+   "body": "{\"count\":255,\"next_page\":\"https://support.bitcastle.io/api/v2/help_center/en-us/articles.json?page=2&per_page=1\",\"page\":1,\"page_count\":255,\"per_page\":1,\"previous_page\":null,\"articles\":[{\"id\":55217923407385,\"url\":\"https://bitcastlesupportteam.zendesk.com/api/v2/help_center/en-us/articles/552179234073",
+   "sec": 0.35,
+   "url": "https://support.bitcastle.io/api/v2/help_center/en-us/articles.json?per_page=1"
+  },
+  "fxpartner": {
+   "status": 200,
+   "len": 102687,
+   "body": "<!DOCTYPE html>\n<html lang=\"ja\">\n\n<head>\n    <meta charset=\"UTF-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n    <link rel=\"icon\" href=\"https://bitcastle.io/ja/mt5/wp-content/themes/multitheme_landing/resources/icons/fxjp0/favicon.ico\" />\n    <link rel=\"profile\" hre",
+   "sec": 2.08,
+   "url": "https://fxpartner.bitcastle.io/"
+  }
+ }
+}
