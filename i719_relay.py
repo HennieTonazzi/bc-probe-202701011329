@@ -36,9 +36,146 @@ def tcp_probe(host, port, timeout=6):
                 "sec": round(time.time() - t0, 2)}
 
 
+def _enc_len(n):
+    out = b""
+    while True:
+        d = n % 128
+        n //= 128
+        if n:
+            d |= 0x80
+        out += bytes([d])
+        if not n:
+            break
+    return out
+
+
+def _s(x):
+    if isinstance(x, str):
+        x = x.encode()
+    return len(x).to_bytes(2, "big") + x
+
+
+def _tunnel(pxhost, pxport, dsthost, dstport, timeout=10):
+    s = socket.create_connection((pxhost, int(pxport)), timeout=timeout)
+    s.settimeout(timeout)
+    req = ("CONNECT %s:%d HTTP/1.1\r\nHost: %s:%d\r\n"
+           "Proxy-Connection: keep-alive\r\n\r\n" % (dsthost, dstport, dsthost, dstport))
+    s.sendall(req.encode())
+    buf = b""
+    while b"\r\n\r\n" not in buf and len(buf) < 4096:
+        d = s.recv(1024)
+        if not d:
+            break
+        buf += d
+    return s, buf
+
+
+def _mqtt_conn(s, cid="i719", user="388332", pw="x", ka=60):
+    flags = 0x02 | 0x80 | 0x40
+    vh = b"\x00\x04MQTT" + bytes([4, flags]) + ka.to_bytes(2, "big")
+    body = vh + _s(cid) + _s(user) + _s(pw)
+    s.sendall(b"\x10" + _enc_len(len(body)) + body)
+    return _read_pkt(s, 3)
+
+
+def _read_pkt(s, timeout=3):
+    s.settimeout(timeout)
+    h = s.recv(1)
+    if not h:
+        return None, b""
+    n = 0
+    mult = 1
+    for _ in range(4):
+        d = s.recv(1)
+        if not d:
+            break
+        n += (d[0] & 0x7F) * mult
+        if not (d[0] & 0x80):
+            break
+        mult *= 128
+    buf = b""
+    while len(buf) < n:
+        d = s.recv(n - len(buf))
+        if not d:
+            break
+        buf += d
+    return h[0], buf
+
+
+def op_mqttpub(t):
+    """经 HTTP CONNECT 代理隧道连 MQTT，CONNECT + SUBSCRIBE + PUBLISH，看是否自投递。"""
+    rec = {"name": t.get("name", "mqttpub"), "proxy": t.get("proxy"),
+           "host": t.get("host"), "port": t.get("port"), "topic": t.get("topic")}
+    t0 = time.time()
+    s = None
+    try:
+        pxh, pxp = t["proxy"].rsplit(":", 1)
+        s, hdr = _tunnel(pxh, pxp, t["host"], int(t.get("port", 1883)),
+                         float(t.get("timeout", 12)))
+        rec["proxy_resp"] = hdr[:120].decode("utf-8", "replace")
+        if b" 200" not in hdr.split(b"\r\n")[0]:
+            rec["err"] = "proxy connect failed"
+            return rec
+        fl, body = _mqtt_conn(s, cid=t.get("cid", "i719p"), user=t.get("user", "388332"),
+                              pw=t.get("pw", "x"), ka=60)
+        rec["connack"] = None if fl is None else [fl, body.hex()]
+        topic = t["topic"]
+        sub = bytes([0x82]) + _enc_len(len(_s(topic) + b"\x00" + b"\x01")) + \
+            _s(topic) + b"\x00" + b"\x01"
+        # 用 pid=1 的 SUBSCRIBE
+        sb = _s(topic) + b"\x00" + b"\x01"
+        sub = b"\x82" + _enc_len(2 + len(sb)) + b"\x00\x01" + sb
+        s.sendall(sub)
+        rec["suback"] = [None, b""]
+        f2, b2 = _read_pkt(s, 4)
+        rec["suback"] = [f2, b2.hex()]
+        payload = t.get("payload", "{}").encode()
+        pb = _s(topic) + b"\x00\x07" + payload
+        s.sendall(b"\x32" + _enc_len(len(pb)) + pb)
+        rec["puback"] = []
+        rec["self_delivery"] = False
+        t1 = time.time()
+        while time.time() - t1 < float(t.get("window", 6)):
+            f3, b3 = _read_pkt(s, 2)
+            if f3 is None:
+                rec["eof"] = True
+                break
+            if f3 == 0x40:
+                rec["puback"].append(b3.hex())
+            elif (f3 & 0xF0) == 0x30:
+                rec["self_delivery"] = True
+                rec["delivered"] = b3[:200].decode("utf-8", "replace")
+            else:
+                rec.setdefault("other", []).append([f3, b3.hex()[:60]])
+    except Exception as e:
+        rec["err"] = "%s: %s" % (type(e).__name__, str(e)[:150])
+    finally:
+        try:
+            if s:
+                s.close()
+        except Exception:
+            pass
+    rec["sec"] = round(time.time() - t0, 2)
+    return rec
+
+
 def one(t):
     if t.get("op") == "tcp":
         return tcp_probe(t["host"], t["port"], float(t.get("timeout", 6)))
+    if t.get("op") == "mqttpub":
+        return op_mqttpub(t)
+    if t.get("op") == "tunnel":
+        r = {"name": t.get("name", "tunnel"), "proxy": t.get("proxy")}
+        t0 = time.time()
+        try:
+            s, hdr = _tunnel(t["proxy"].rsplit(":", 1)[0], t["proxy"].rsplit(":", 1)[1],
+                             t["host"], int(t["port"]), float(t.get("timeout", 10)))
+            r["resp"] = hdr[:200].decode("utf-8", "replace")
+            s.close()
+        except Exception as e:
+            r["err"] = "%s: %s" % (type(e).__name__, str(e)[:150])
+        r["sec"] = round(time.time() - t0, 2)
+        return r
     url = t["url"]
     method = t.get("method", "GET").upper()
     hdr = {"User-Agent": UA}
@@ -54,9 +191,15 @@ def one(t):
     timeout = float(t.get("timeout", 20))
     t0 = time.time()
     rec = {"name": t.get("name", url), "method": method, "url": url}
+    op_use = OPENER
+    if t.get("proxy"):
+        rec["proxy"] = t["proxy"]
+        op_use = urllib.request.build_opener(
+            urllib.request.ProxyHandler({"http": t["proxy"], "https": t["proxy"]}),
+            urllib.request.HTTPSHandler(context=CTX), NoRedirect())
     try:
         req = urllib.request.Request(url, data=data, headers=hdr, method=method)
-        r = OPENER.open(req, timeout=timeout)
+        r = op_use.open(req, timeout=timeout)
         raw = r.read()
         rec["status"] = r.status
     except urllib.error.HTTPError as e:
