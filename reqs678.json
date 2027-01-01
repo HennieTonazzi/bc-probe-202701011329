@@ -1,1 +1,1 @@
-{"nonce": "init", "tasks": []}
+{"nonce": "6e48c63cf892463db7505244cb0c02d3", "tasks": [{"name": "form_full", "method": "GET", "url": "https://recruit-form.bitcastle.io/bitcastle/job/HP/", "max_bytes": 40000, "timeout": 40, "sleep": 0.3}]}
