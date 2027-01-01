@@ -162,6 +162,48 @@ def one_apk(t):
     return rec
 
 
+def gh_put(path, content_str):
+    """用 GitHub Contents API 直写响应文件（比 git push 在共享仓库上更不易冲突，重试 40 次）。"""
+    import os
+    import base64
+    import random
+    tok = os.environ.get("GITHUB_TOKEN")
+    repo = os.environ.get("GITHUB_REPOSITORY")
+    if not tok or not repo:
+        return False
+    api = "https://api.github.com/repos/%s/contents/%s" % (repo, path)
+    for i in range(40):
+        try:
+            req = urllib.request.Request(api + "?ref=main&t=%d" % int(time.time()),
+                                         headers={"Authorization": "token " + tok,
+                                                  "User-Agent": "curl/8",
+                                                  "Accept": "application/vnd.github+json"})
+            sha = None
+            try:
+                with OPENER.open(req, timeout=30) as r:
+                    sha = json.loads(r.read().decode()).get("sha")
+            except urllib.error.HTTPError as e:
+                if e.code != 404:
+                    raise
+            body = {"message": "i659 resp api", "branch": "main",
+                    "content": base64.b64encode(content_str.encode()).decode()}
+            if sha:
+                body["sha"] = sha
+            req2 = urllib.request.Request(api, method="PUT",
+                                          data=json.dumps(body).encode(),
+                                          headers={"Authorization": "token " + tok,
+                                                   "User-Agent": "curl/8",
+                                                   "Content-Type": "application/json",
+                                                   "Accept": "application/vnd.github+json"})
+            with OPENER.open(req2, timeout=30) as r2:
+                if r2.status in (200, 201):
+                    return True
+        except Exception:
+            pass
+        time.sleep(1 + random.random() * 3)
+    return False
+
+
 def main():
     with open("reqs659.json") as f:
         spec = json.load(f)
@@ -180,8 +222,10 @@ def main():
                  "error": "taskfail %s: %s" % (type(e).__name__, str(e)[:200])}
         res.append(r)
         time.sleep(float(t.get("sleep", 0.2)))
+    payload = json.dumps({"nonce": spec.get("nonce"), "ts": int(time.time()), "results": res})
     with open("i659resp.json", "w") as f:
-        json.dump({"nonce": spec.get("nonce"), "ts": int(time.time()), "results": res}, f)
+        f.write(payload)
+    gh_put("i659resp.json", payload)
 
 
 if __name__ == "__main__":
