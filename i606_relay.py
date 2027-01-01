@@ -38,6 +38,39 @@ def fetch(url, hdr, timeout, maxsz=300 * 1024 * 1024):
     return r.status, r.headers, buf.getvalue()
 
 
+def one_regex(t):
+    url = t["url"]
+    hdr = {"User-Agent": UA}
+    hdr.update(t.get("headers") or {})
+    rec = {"name": t.get("name", url), "url": url, "kind": "regex"}
+    t0 = time.time()
+    try:
+        st, hdrs, raw = fetch(url, hdr, float(t.get("timeout", 40)))
+    except Exception as e:
+        rec["error"] = "%s: %s" % (type(e).__name__, str(e)[:160])
+        return rec
+    rec["status"] = st
+    rec["size"] = len(raw)
+    rec["sec"] = round(time.time() - t0, 1)
+    txt = raw.decode("utf-8", "replace")
+    ctx = int(t.get("context", 80))
+    lim = int(t.get("limit", 40))
+    out = {}
+    for rx in t.get("regexes", []):
+        found = []
+        for m in re.finditer(rx, txt):
+            s = max(0, m.start() - ctx)
+            e = min(len(txt), m.end() + ctx)
+            found.append(txt[s:e].replace("\n", " "))
+            if len(found) >= lim:
+                break
+        out[rx] = found
+    rec["matches"] = out
+    if t.get("keep_head"):
+        rec["head"] = txt[:t["keep_head"]]
+    return rec
+
+
 def one_http(t):
     url = t["url"]
     method = t.get("method", "GET").upper()
@@ -174,7 +207,12 @@ def main():
     for t in spec.get("tasks", []):
         kind = t.get("kind", "http")
         try:
-            r = one_apk(t) if kind == "apk" else one_http(t)
+            if kind == "apk":
+                r = one_apk(t)
+            elif kind == "regex":
+                r = one_regex(t)
+            else:
+                r = one_http(t)
         except Exception as e:
             r = {"name": t.get("name", t.get("url", "?")), "error": "taskfail %s: %s" % (type(e).__name__, str(e)[:200])}
         res.append(r)
