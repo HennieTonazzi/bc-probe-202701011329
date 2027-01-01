@@ -1,0 +1,27 @@
+name: i622audit
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  r:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: fetch+audit
+        run: python3 i622_runner_audit.py
+      - name: commit results
+        run: |
+          git config user.email "bot@example.com"
+          git config user.name "bot"
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            mkdir -p /tmp/out622
+            cp i622_audit_result.json i622_chunk_catalog.json i622_new_endpoints.tsv /tmp/out622/
+            git fetch origin main -q
+            git reset --hard origin/main -q
+            cp /tmp/out622/i622_audit_result.json /tmp/out622/i622_chunk_catalog.json /tmp/out622/i622_new_endpoints.tsv .
+            git add i622_audit_result.json i622_chunk_catalog.json i622_new_endpoints.tsv
+            git commit -m "i622 audit result" -q || true
+            git push -q && break || sleep 10
+          done
