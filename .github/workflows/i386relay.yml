@@ -1,0 +1,20 @@
+name: i386relay
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  r:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: run runner386
+        run: python3 runner386.py
+      - name: commit resp386
+        run: |
+          git config user.email "bot@example.com"
+          git config user.name "bot"
+          git add resp386.json
+          git commit -m "resp386" || true
+          git push || true
