@@ -27,6 +27,7 @@ DEFAULT_HEADERS = {
 CTX = ssl.create_default_context()
 CTX.check_hostname = False
 CTX.verify_mode = ssl.CERT_NONE
+OPENER = urllib.request.build_opener(urllib.request.HTTPSHandler(context=CTX))
 
 
 def one(t):
@@ -51,7 +52,7 @@ def one(t):
            "req_headers": {k: (v[:60] if isinstance(v, str) else v) for k, v in hdr.items()}}
     try:
         req = urllib.request.Request(url, data=data, headers=hdr, method=method)
-        r = urllib.request.urlopen(req, timeout=timeout)
+        r = OPENER.open(req, timeout=timeout)
         raw = r.read()
         rec["status"] = r.status
         rec["resp_headers"] = dict(r.headers)
