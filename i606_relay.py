@@ -101,6 +101,15 @@ def one_http(t):
         return rec
     rec["sec"] = round(time.time() - t0, 2)
     rec["size"] = len(raw)
+    hh = {}
+    try:
+        for k in ("content-disposition", "content-length", "content-type", "location", "x-cache"):
+            v = r.headers.get(k)
+            if v:
+                hh[k] = v[:200]
+    except Exception:
+        pass
+    rec["headers"] = hh
     rec["body"] = raw[:t.get("max_bytes", 2000)].decode("utf-8", "replace")
     return rec
 
