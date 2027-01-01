@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """i579 relay (GitHub Actions runner 侧): 读 reqs579.json -> 顺序执行 -> 写 i579resp.json"""
+import base64
+import hashlib
+import hmac
 import json
 import ssl
+import struct
 import time
 import urllib.error
 import urllib.request
@@ -21,12 +25,31 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 OPENER = urllib.request.build_opener(urllib.request.HTTPSHandler(context=CTX), NoRedirect())
 
 
+def totp(secret, skew=0):
+    key = base64.b32decode(secret.replace(" ", "").upper() + "=" * (-len(secret) % 8))
+    counter = int(time.time() // 30) + skew
+    h = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
+    o = h[-1] & 0x0F
+    return str((struct.unpack(">I", h[o:o + 4])[0] & 0x7FFFFFFF) % 10 ** 6).zfill(6)
+
+
 def one(t):
     url = t["url"]
     method = t.get("method", "GET").upper()
     hdr = {"User-Agent": UA}
     hdr.update(t.get("headers") or {})
     body = t.get("body")
+    extra = {}
+    if t.get("totp_secret"):
+        # 等服务端时间落在窗口内（避免刚好处在 30s 边界）
+        while (time.time() % 30) < 6:
+            time.sleep(0.5)
+        code = totp(t["totp_secret"], int(t.get("totp_skew", 0)))
+        extra["totp"] = code
+        if isinstance(body, str):
+            body = body.replace("{TOTP}", code)
+        elif isinstance(body, dict):
+            body = json.loads(json.dumps(body).replace("{TOTP}", code))
     data = None
     if body is not None:
         if isinstance(body, str):
@@ -37,6 +60,7 @@ def one(t):
     timeout = float(t.get("timeout", 20))
     t0 = time.time()
     rec = {"name": t.get("name", url), "method": method, "url": url}
+    rec.update(extra)
     try:
         req = urllib.request.Request(url, data=data, headers=hdr, method=method)
         r = OPENER.open(req, timeout=timeout)
