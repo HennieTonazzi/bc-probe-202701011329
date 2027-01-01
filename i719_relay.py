@@ -159,9 +159,53 @@ def op_mqttpub(t):
     return rec
 
 
+def op_rawssl(t):
+    """TLS 连接后发送原始 HTTP 文本，回传证书 SNI/主题与响应首段。"""
+    rec = {"name": t.get("name", "rawssl"), "host": t["host"], "port": t["port"]}
+    t0 = time.time()
+    s = None
+    try:
+        raw = socket.create_connection((t["host"], int(t["port"])),
+                                      timeout=float(t.get("timeout", 10)))
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        s = ctx.wrap_socket(raw, server_hostname=t.get("sni") or t["host"])
+        try:
+            rec["cert"] = {k: v for k, v in (s.getpeercert() or {}).items()
+                           if k in ("subject", "subjectAltName", "issuer")}
+        except Exception:
+            pass
+        s.sendall(t.get("send", "GET / HTTP/1.0\r\nHost: %s\r\n\r\n" % t["host"]).encode())
+        s.settimeout(float(t.get("timeout", 10)))
+        buf = b""
+        while len(buf) < int(t.get("read_bytes", 800)):
+            try:
+                d = s.recv(2048)
+            except Exception:
+                break
+            if not d:
+                break
+            buf += d
+        rec["status"] = buf.split(b"\r\n", 1)[0][:80].decode("utf-8", "replace")
+        rec["body"] = buf[:int(t.get("max_bytes", 500))].decode("utf-8", "replace")
+    except Exception as e:
+        rec["err"] = "%s: %s" % (type(e).__name__, str(e)[:150])
+    finally:
+        try:
+            if s:
+                s.close()
+        except Exception:
+            pass
+    rec["sec"] = round(time.time() - t0, 2)
+    return rec
+
+
 def one(t):
     if t.get("op") == "tcp":
         return tcp_probe(t["host"], t["port"], float(t.get("timeout", 6)))
+    if t.get("op") == "rawssl":
+        return op_rawssl(t)
     if t.get("op") == "mqttpub":
         return op_mqttpub(t)
     if t.get("op") == "tunnel":
