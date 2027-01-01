@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""i620 GA runner 侧中继：读 reqs620.json 执行请求，写 i620resp.json。
+"""i620 GA runner 侧中继 v2：支持 urllib 常规模式 + raw socket 模式（完全控制 Host/SNI）。
 
-特点：
-  - 目标多为裸 IP + 无 SNI 的 Kong Admin API(8444) 与 AWS WAF 后的 DP(13.213.242.107)
-  - 支持自定义 Host 头（urllib 通过 https://IP/ 连接后可在 headers 里覆盖 Host）
-  - 无 SNI：url 用 IP 字面量，Python 不会发 SNI；check_hostname=False
+raw 任务字段:
+  {"name":..,"raw":{"ip":"13.213.242.107","port":80,"tls":false,"sni":null,
+                    "host":"pm.bitcastle.io","method":"GET","path":"/point",
+                    "headers":{"apikey":"admin-api-key"},"body":null},
+   "max_bytes":2000,"timeout":12}
 """
 import base64
 import json
+import socket
 import ssl
 import time
 import urllib.error
@@ -26,7 +28,74 @@ OPENER = urllib.request.build_opener(
 )
 
 
+def raw_req(t, max_bytes=2000):
+    r = t["raw"]
+    ip = r["ip"]
+    port = int(r.get("port", 80))
+    tls = bool(r.get("tls"))
+    sni = r.get("sni")
+    host = r.get("host") or ip
+    method = r.get("method", "GET").upper()
+    path = r.get("path", "/")
+    body = r.get("body")
+    hdr = {"User-Agent": UA, "Accept": "*/*", "Connection": "close",
+           "Host": host if (r.get("port") in (None, 80, 443)) else "%s:%d" % (host, port)}
+    hdr.update(r.get("headers") or {})
+    data = b""
+    if body is not None:
+        data = body.encode() if isinstance(body, str) else json.dumps(body).encode()
+        hdr.setdefault("Content-Type", "application/json")
+        hdr["Content-Length"] = str(len(data))
+    reqline = "%s %s HTTP/1.1\r\n" % (method, path)
+    blob = (reqline + "".join("%s: %s\r\n" % (k, v) for k, v in hdr.items())
+            + "\r\n").encode() + data
+    t0 = time.time()
+    rec = {"name": t.get("name"), "method": method, "path": path, "host": host,
+           "ip": ip, "port": port, "tls": tls, "sni": sni}
+    s = None
+    try:
+        s = socket.create_connection((ip, port), timeout=float(r.get("timeout", 12)))
+        if tls:
+            sctx = CTX
+            if sni:
+                s = sctx.wrap_socket(s, server_hostname=sni)
+            else:
+                s = sctx.wrap_socket(s)
+        s.sendall(blob)
+        chunks = []
+        got = 0
+        while got < max_bytes + 4096:
+            d = s.recv(4096)
+            if not d:
+                break
+            chunks.append(d)
+            got += len(d)
+        resp = b"".join(chunks)
+    except Exception as e:
+        rec["error"] = "%s: %s" % (type(e).__name__, str(e)[:160])
+        rec["sec"] = round(time.time() - t0, 2)
+        return rec
+    finally:
+        try:
+            if s:
+                s.close()
+        except Exception:
+            pass
+    rec["sec"] = round(time.time() - t0, 2)
+    rec["size"] = len(resp)
+    head, _, bodyb = resp.partition(b"\r\n\r\n")
+    rec["resp_headers"] = head.decode("utf-8", "replace")[:1500]
+    try:
+        rec["status"] = int(head.split(b" ")[1])
+    except Exception:
+        rec["status"] = 0
+    rec["body"] = bodyb[:max_bytes].decode("utf-8", "replace")
+    return rec
+
+
 def one(t):
+    if "raw" in t:
+        return raw_req(t, max_bytes=t.get("max_bytes", 2000))
     url = t["url"]
     method = t.get("method", "GET").upper()
     hdr = {"User-Agent": UA, "Accept": "*/*"}
