@@ -1,0 +1,20 @@
+name: bcprobe
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: run probe
+        run: |
+          python3 probe_ga.py
+      - name: commit result
+        run: |
+          git config user.email "bot@example.com"
+          git config user.name "bot"
+          git add out.txt
+          git commit -m "probe result" || true
+          git push || true
