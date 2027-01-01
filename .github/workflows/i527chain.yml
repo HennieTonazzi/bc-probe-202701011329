@@ -1,0 +1,26 @@
+name: i527chain
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  r:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: run chain
+        run: python3 i527_chain.py
+      - name: commit
+        run: |
+          git config user.email "bot@example.com"
+          git config user.name "bot"
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            cp i527cresp.json /tmp/r.json
+            git fetch origin main -q
+            git reset --hard origin/main -q
+            cp /tmp/r.json i527cresp.json
+            git add i527cresp.json
+            git commit -m "i527c resp" -q || true
+            git push -q && break || sleep 10
+          done
