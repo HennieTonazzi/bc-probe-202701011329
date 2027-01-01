@@ -1,9 +1,9 @@
 name: i579relay
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'reqs579.json'
+concurrency:
+  group: i579relay
+  cancel-in-progress: false
 jobs:
   relay:
     runs-on: ubuntu-latest
@@ -15,6 +15,12 @@ jobs:
         run: |
           git config user.email "a@b.c"
           git config user.name "relay"
-          git add i579resp.json
-          git commit -m "i579 resp" || true
-          git push || true
+          for i in 1 2 3 4 5 6 7 8; do
+            git add i579resp.json
+            git commit -m "i579 resp" || true
+            if git push origin HEAD:main; then echo PUSHED; break; fi
+            sleep 4
+            git fetch origin main || true
+            git rebase origin/main || (git checkout --theirs i579resp.json && git add i579resp.json && GIT_EDITOR=true git rebase --continue) || true
+          done
+          echo done
