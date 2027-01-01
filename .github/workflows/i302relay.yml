@@ -1,0 +1,24 @@
+name: i302relay
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  r:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: run relay
+        run: python3 i302relay.py
+      - name: commit
+        run: |
+          for i in 1 2 3 4 5 6 7 8; do
+            cp i302resp.json /tmp/r.json
+            git fetch origin main -q
+            git reset --hard origin/main -q
+            cp /tmp/r.json i302resp.json
+            git add i302resp.json
+            git commit -m "i302 resp" -q || true
+            git push -q && break || sleep 8
+          done
