@@ -225,6 +225,21 @@ def main():
     payload = json.dumps({"nonce": spec.get("nonce"), "ts": int(time.time()), "results": res})
     with open("i659resp.json", "w") as f:
         f.write(payload)
+    wb = spec.get("wb")
+    if wb:
+        ok = False
+        for i in range(6):
+            try:
+                req = urllib.request.Request(wb, data=payload.encode(), method="POST",
+                                             headers={"Content-Type": "application/json"})
+                with OPENER.open(req, timeout=60) as r:
+                    if r.status in (200, 201, 202):
+                        ok = True
+                        break
+            except Exception:
+                pass
+            time.sleep(3)
+        print("wb_post_ok=%s len=%d" % (ok, len(payload)))
     gh_put("i659resp.json", payload)
 
 
