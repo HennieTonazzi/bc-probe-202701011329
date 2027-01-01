@@ -1,4 +1,4 @@
-name: relay
+name: relay2
 on:
   workflow_dispatch:
 permissions:
@@ -9,12 +9,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: run relay
-        run: python3 relay.py
-      - name: commit resp
+      - name: run relay2
+        run: python3 relay_alt.py
+      - name: commit resp2
         run: |
           git config user.email "bot@example.com"
           git config user.name "bot"
-          git add resp.json
-          git commit -m "resp" || true
+          git add resp2.json
+          git commit -m "resp2" || true
           git push || true
