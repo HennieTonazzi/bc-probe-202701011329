@@ -1,11 +1,24 @@
 #!/usr/bin/env python3
 """i374 relay: 读 reqs374.json -> 可选先用 refresh_token 换新 access_token -> 顺序执行请求 -> 写 resp374.json"""
 import base64
+import hashlib
+import hmac
 import json
 import ssl
+import struct
 import time
 import urllib.error
 import urllib.request
+
+
+def totp(secret, step=30, digits=6):
+    key = base64.b32decode(secret.upper() + "=" * (-len(secret) % 8))
+    c = int(time.time()) // step
+    msg = struct.pack(">Q", c)
+    h = hmac.new(key, msg, hashlib.sha1).digest()
+    o = h[-1] & 0x0f
+    code = (struct.unpack(">I", h[o:o + 4])[0] & 0x7fffffff) % (10 ** digits)
+    return str(code).zfill(digits)
 
 DEV = base64.b64encode(json.dumps({
     "visitorId": "e3e4c0da6b902f33f3ccab6d2fd9e831",
@@ -41,6 +54,10 @@ def one(t, token=""):
     for k, v in (t.get("headers") or {}).items():
         hdr[k] = v.replace("$TOKEN", token) if isinstance(v, str) else v
     body = t.get("body")
+    if t.get("totp"):
+        code = totp(t["totp"]["secret"])
+        if isinstance(body, dict):
+            body[t["totp"].get("field", "authenticator_otp")] = code
     if isinstance(body, str):
         body = body.replace("$TOKEN", token)
     data = None
