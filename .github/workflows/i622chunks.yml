@@ -1,0 +1,20 @@
+name: i622chunks
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  r:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: fetch chunks
+        run: python3 i622_fetch.py
+      - name: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: i622chunks
+          path: out622/
+          retention-days: 2
+          compression-level: 6
