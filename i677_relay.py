@@ -129,6 +129,7 @@ def main():
     for p in spec.get("pre") or []:
         r = one({"name": "refresh_" + str(p.get("name")), "method": "POST",
                  "url": "https://api.bitcastle.io/auth/v1.1/token",
+                 "headers": dict(p.get("headers") or {}),
                  "body": {"refresh_token": p["rt"]}, "max_bytes": 900}, toks)
         try:
             j = json.loads(r.get("body") or "{}")
