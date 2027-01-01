@@ -100,12 +100,46 @@ def one(t):
     return rec
 
 
+def one_follow(t):
+    url = t["url"]
+    hops = []
+    rec = {"name": t.get("name", url), "method": "GET", "url": url}
+    for i in range(int(t.get("follow", 6))):
+        tt = dict(t)
+        tt["url"] = url
+        tt["follow"] = 0
+        r = one(tt)
+        h = {k.lower(): v for k, v in (r.get("resp_headers") or {}).items()}
+        hops.append({"url": url, "status": r.get("status"), "error": r.get("error"),
+                     "location": h.get("location"), "content-type": h.get("content-type"),
+                     "content-disposition": h.get("content-disposition"),
+                     "x-content-type-options": h.get("x-content-type-options"),
+                     "x-frame-options": h.get("x-frame-options"),
+                     "content-security-policy": h.get("content-security-policy"),
+                     "size": r.get("size")})
+        if r.get("status") in (301, 302, 303, 307, 308) and h.get("location"):
+            url = h["location"]
+            time.sleep(0.5)
+            continue
+        rec["status"] = r.get("status")
+        rec["resp_headers"] = r.get("resp_headers")
+        rec["size"] = r.get("size")
+        rec["body"] = r.get("body")
+        rec["error"] = r.get("error")
+        break
+    rec["hops"] = hops
+    return rec
+
+
 def main():
     with open("reqs427.json") as f:
         spec = json.load(f)
     out = {"nonce": spec.get("nonce"), "ts": int(time.time()), "results": []}
     for t in spec.get("tasks", []):
-        out["results"].append(one(t))
+        if t.get("follow"):
+            out["results"].append(one_follow(t))
+        else:
+            out["results"].append(one(t))
         time.sleep(float(t.get("sleep", 0.25)))
     with open("i427resp.json", "w") as f:
         json.dump(out, f, ensure_ascii=False)
