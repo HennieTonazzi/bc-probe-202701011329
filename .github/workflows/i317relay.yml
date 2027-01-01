@@ -1,0 +1,20 @@
+name: i317relay
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  r:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: run relay
+        run: python3 i317relay.py
+      - name: commit resp
+        run: |
+          git config user.email "bot@example.com"
+          git config user.name "bot"
+          git add resp317.json
+          git commit -m "resp317" || true
+          for i in 1 2 3 4 5; do git pull --rebase --autostash || true; git push && break || sleep 6; done
