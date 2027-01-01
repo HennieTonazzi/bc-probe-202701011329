@@ -1,26 +1,26 @@
 name: i579relay
 on:
   workflow_dispatch:
-concurrency:
-  group: i579relay
-  cancel-in-progress: false
+permissions:
+  contents: write
 jobs:
-  relay:
+  r:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: run relay
         run: python3 i579_relay.py
-      - name: commit resp
+      - name: commit
         run: |
-          git config user.email "a@b.c"
-          git config user.name "relay"
-          for i in 1 2 3 4 5 6 7 8; do
+          git config user.email "bot@example.com"
+          git config user.name "bot"
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            cp i579resp.json /tmp/r.json
+            git fetch origin main -q
+            git reset --hard origin/main -q
+            cp /tmp/r.json i579resp.json
             git add i579resp.json
-            git commit -m "i579 resp" || true
-            if git push origin HEAD:main; then echo PUSHED; break; fi
-            sleep 4
-            git fetch origin main || true
-            git rebase origin/main || (git checkout --theirs i579resp.json && git add i579resp.json && GIT_EDITOR=true git rebase --continue) || true
+            git commit -m "i579 resp" -q || true
+            git push -q && break || sleep 10
           done
-          echo done
